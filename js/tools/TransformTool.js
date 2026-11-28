@@ -734,17 +734,24 @@ class TransformTool extends Tool {
                 }
             },
             autoTransform: function() {
-                if (this.transformInput && this.activeTransform && this.activeTab === 'transforms') {
-                    const opts = this.getMergedOptionsForTransform(this.activeTransform.name);
-                    const segments = window.EmojiUtils.splitEmojis(this.transformInput);
-                    const transformedSegments = segments.map(segment => {
-                        if (segment.length > 1 || /[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}]/u.test(segment)) {
-                            return segment;
-                        }
-                        return this.activeTransform.func(segment, opts);
-                    });
-                    this.transformOutput = window.EmojiUtils.joinEmojis(transformedSegments);
+                if (!this.activeTransform || this.activeTab !== 'transforms' || this.transformInput == null) {
+                    return;
                 }
+                const opts = this.getMergedOptionsForTransform(this.activeTransform.name);
+                const input = this.transformInput;
+                const emojiRe = /[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}]/u;
+                if (!emojiRe.test(input)) {
+                    this.transformOutput = this.activeTransform.func(input, opts);
+                    return;
+                }
+                const segments = window.EmojiUtils.splitEmojis(input);
+                const transformedSegments = segments.map(segment => {
+                    if (segment.length > 1 || emojiRe.test(segment)) {
+                        return segment;
+                    }
+                    return this.activeTransform.func(segment, opts);
+                });
+                this.transformOutput = window.EmojiUtils.joinEmojis(transformedSegments);
             },
             refreshCustomSpellingTransforms: function() {
                 const transformTool = window.toolRegistry && window.toolRegistry.get('transforms');
@@ -774,13 +781,24 @@ class TransformTool extends Tool {
     getVueWatchers() {
         return {
             transformInput() {
-                if (typeof this.transformRefreshLexemeAnalysis === 'function') {
-                    this.transformRefreshLexemeAnalysis();
+                const run = () => {
+                    if (typeof this.transformRefreshLexemeAnalysis === 'function') {
+                        this.transformRefreshLexemeAnalysis();
+                    }
+                    if (typeof this.autoTransform === 'function') {
+                        this.autoTransform();
+                    }
+                };
+                if (this._transformInputTimer) {
+                    clearTimeout(this._transformInputTimer);
+                    this._transformInputTimer = null;
                 }
-                if (this.activeTransform && this.activeTab === 'transforms') {
-                    const opts = this.getMergedOptionsForTransform(this.activeTransform.name);
-                    this.transformOutput = this.activeTransform.func(this.transformInput, opts);
+                const length = String(this.transformInput || '').length;
+                if (length > 5000) {
+                    this._transformInputTimer = setTimeout(run, 120);
+                    return;
                 }
+                run();
             },
             transformOptionsModalOpen(val) {
                 if (typeof document !== 'undefined') {

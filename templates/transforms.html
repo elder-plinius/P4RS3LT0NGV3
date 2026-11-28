@@ -6,7 +6,6 @@
                             id="transform-input" 
                             v-model="transformInput" 
                             placeholder="Enter text to transform..."
-                            @input="autoTransform"
                         ></textarea>
                         <input
                             v-else
@@ -14,7 +13,6 @@
                             type="text"
                             v-model="transformInput"
                             placeholder="Enter text to transform..."
-                            @input="autoTransform"
                             autocomplete="off"
                             autocorrect="off"
                             spellcheck="false"
