@@ -17,9 +17,12 @@
     "test": "node tests/test_universal.js",
     "test:lexeme": "node tests/test_lexeme_analysis.js",
     "test:lexeme-ui": "node tests/test_lexeme_ui_surface.js",
+    "test:ascii85": "node tests/test_ascii85.js",
+    "test:z85": "node tests/test_z85.js",
+    "test:qp": "node tests/test_quoted_printable.js",
     "test:universal": "node tests/test_universal.js",
     "test:steg": "node tests/test_steganography_options.js",
-    "test:all": "npm run test:universal && npm run test:steg && npm run test:lexeme && npm run test:lexeme-ui",
+    "test:all": "npm run test:universal && npm run test:ascii85 && npm run test:z85 && npm run test:qp && npm run test:steg && npm run test:lexeme && npm run test:lexeme-ui",
     "precommit": "npm run test:all"
   },
   "repository": {

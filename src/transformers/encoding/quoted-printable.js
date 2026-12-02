@@ -7,60 +7,65 @@ export default new BaseTransformer({
     category: 'encoding',
     func: function(text) {
         const bytes = new TextEncoder().encode(text);
-        let result = '';
-        
+        const tokens = [];
+
         for (let i = 0; i < bytes.length; i++) {
             const byte = bytes[i];
             // Printable ASCII (33-126) except = (61) can be used as-is
             // Space (32) can be used, but often encoded as =20
             // = (61) must be encoded as =3D
             if (byte >= 33 && byte <= 60 || byte >= 63 && byte <= 126) {
-                result += String.fromCharCode(byte);
+                tokens.push(String.fromCharCode(byte));
             } else if (byte === 32) {
                 // Space can be space or =20
-                result += ' ';
+                tokens.push(' ');
             } else {
                 // Encode as =XX
-                result += '=' + byte.toString(16).toUpperCase().padStart(2, '0');
+                tokens.push('=' + byte.toString(16).toUpperCase().padStart(2, '0'));
             }
         }
-        
-        // Soft line breaks: lines should not exceed 76 chars (excluding CRLF)
-        // For simplicity, we'll add = at end of long lines
+
+        // Soft line breaks: a line, including its trailing =, is at most 76
+        // characters. A token (a character or an =XX escape) is never split
+        // across two lines, which RFC 2045 does not allow.
         const lines = [];
         let currentLine = '';
-        for (let i = 0; i < result.length; i++) {
-            if (currentLine.length >= 75) {
+        for (const token of tokens) {
+            if (currentLine.length + token.length > 75) {
                 lines.push(currentLine + '=');
-                currentLine = result[i];
+                currentLine = token;
             } else {
-                currentLine += result[i];
+                currentLine += token;
             }
         }
         if (currentLine) lines.push(currentLine);
-        
+
         return lines.join('\r\n');
     },
     reverse: function(text) {
         try {
             // Remove soft line breaks (= at end of line)
-            let cleaned = text.replace(/=\r?\n/g, '').replace(/=\r/g, '');
-            let result = '';
-            
+            const cleaned = text.replace(/=\r?\n/g, '').replace(/=\r/g, '');
+            const encoder = new TextEncoder();
+            const bytes = [];
+
             for (let i = 0; i < cleaned.length; i++) {
                 if (cleaned[i] === '=' && i + 2 < cleaned.length) {
                     const hex = cleaned.substring(i + 1, i + 3);
-                    const byte = parseInt(hex, 16);
-                    if (!isNaN(byte)) {
-                        result += String.fromCharCode(byte);
+                    if (/^[0-9A-Fa-f]{2}$/.test(hex)) {
+                        bytes.push(parseInt(hex, 16));
                         i += 2;
                         continue;
                     }
                 }
-                result += cleaned[i];
+                // A literal character keeps its own UTF-8 bytes
+                const codePoint = cleaned.codePointAt(i);
+                const char = String.fromCodePoint(codePoint);
+                if (char.length > 1) i++;
+                bytes.push(...encoder.encode(char));
             }
-            
-            return new TextDecoder().decode(new TextEncoder().encode(result));
+
+            return new TextDecoder().decode(new Uint8Array(bytes));
         } catch (e) {
             return text;
         }
@@ -75,4 +80,3 @@ export default new BaseTransformer({
         return /=([0-9A-F]{2})/i.test(text);
     }
 });
-
