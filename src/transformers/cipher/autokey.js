@@ -69,7 +69,7 @@ export default new BaseTransformer({
                 const k = keyChar.charCodeAt(0) - 65;
                 const decoded = String.fromCharCode(65 + ((code - 65 - k + 26) % 26));
                 result += decoded;
-                decodedSoFar += decoded;
+                decodedSoFar += decoded.toUpperCase();
                 keyIndex++;
             } else if (code >= 97 && code <= 122) { // Lowercase
                 const keyChar = keyIndex < key.length 
@@ -78,7 +78,7 @@ export default new BaseTransformer({
                 const k = keyChar.charCodeAt(0) - 65;
                 const decoded = String.fromCharCode(97 + ((code - 97 - k + 26) % 26));
                 result += decoded;
-                decodedSoFar += decoded;
+                decodedSoFar += decoded.toUpperCase();
                 keyIndex++;
             } else {
                 result += c;
@@ -101,4 +101,3 @@ export default new BaseTransformer({
         return letterRatio > 0.7;
     }
 });
-
