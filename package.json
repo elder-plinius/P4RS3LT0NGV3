@@ -17,9 +17,11 @@
     "test": "node tests/test_universal.js",
     "test:lexeme": "node tests/test_lexeme_analysis.js",
     "test:lexeme-ui": "node tests/test_lexeme_ui_surface.js",
+    "test:homoglyph": "node tests/test_homoglyph_roundtrip.js",
+    "test:cardan": "node tests/test_cardan_grille_roundtrip.js",
     "test:universal": "node tests/test_universal.js",
     "test:steg": "node tests/test_steganography_options.js",
-    "test:all": "npm run test:universal && npm run test:steg && npm run test:lexeme && npm run test:lexeme-ui",
+    "test:all": "npm run test:universal && npm run test:homoglyph && npm run test:cardan && npm run test:steg && npm run test:lexeme && npm run test:lexeme-ui",
     "precommit": "npm run test:all"
   },
   "repository": {
