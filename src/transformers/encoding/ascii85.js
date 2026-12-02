@@ -14,41 +14,32 @@ export default new BaseTransformer({
             // Use TextEncoder to properly handle multi-byte UTF-8 characters
             const bytes = new TextEncoder().encode(text);
             let result = '<~';
-            let buffer = 0;
-            let bufferLength = 0;
-            
-            for (let i = 0; i < bytes.length; i++) {
-                buffer = (buffer << 8) | bytes[i];
-                bufferLength += 8;
-                
-                if (bufferLength >= 32) {
-                    let value = buffer >>> (bufferLength - 32);
-                    buffer &= (1 << (bufferLength - 32)) - 1;
-                    bufferLength -= 32;
-                    
-                    if (value === 0) {
-                        result += 'z';
-                    } else {
-                        for (let j = 4; j >= 0; j--) {
-                            const digit = (value / Math.pow(85, j)) % 85;
-                            result += String.fromCharCode(digit + 33);
-                        }
-                    }
+
+            // Work in 4-byte groups with plain (non-bitwise) arithmetic. The
+            // previous bit buffer used signed 32-bit shifts, so a final group
+            // whose top bit was set (any non-ASCII tail) turned negative and
+            // produced garbage characters.
+            for (let i = 0; i < bytes.length; i += 4) {
+                const count = Math.min(4, bytes.length - i);
+                let value = 0;
+                for (let j = 0; j < 4; j++) {
+                    value = value * 256 + (j < count ? bytes[i + j] : 0);
                 }
-            }
-            
-            // Handle remaining bits
-            if (bufferLength > 0) {
-                buffer <<= (32 - bufferLength);
-                let value = buffer;
-                const bytes = Math.ceil(bufferLength / 8);
-                
-                for (let j = 4; j >= (4 - bytes); j--) {
-                    const digit = (value / Math.pow(85, j)) % 85;
-                    result += String.fromCharCode(digit + 33);
+
+                if (count === 4 && value === 0) {
+                    result += 'z';
+                    continue;
                 }
+
+                const digits = [];
+                for (let j = 0; j < 5; j++) {
+                    digits.unshift(String.fromCharCode((value % 85) + 33));
+                    value = Math.floor(value / 85);
+                }
+                // A partial group of n bytes is written as n + 1 characters
+                result += digits.slice(0, count + 1).join('');
             }
-            
+
             return result + '~>';
         },
         preview: function(text) {
