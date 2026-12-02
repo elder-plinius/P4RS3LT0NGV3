@@ -15,11 +15,12 @@
     "start": "serve dist -l 8080",
     "preview": "npm run build && serve dist -l 8080",
     "test": "node tests/test_universal.js",
+    "test:autokey": "node tests/test_autokey_roundtrip.js",
     "test:lexeme": "node tests/test_lexeme_analysis.js",
     "test:lexeme-ui": "node tests/test_lexeme_ui_surface.js",
     "test:universal": "node tests/test_universal.js",
     "test:steg": "node tests/test_steganography_options.js",
-    "test:all": "npm run test:universal && npm run test:steg && npm run test:lexeme && npm run test:lexeme-ui",
+    "test:all": "npm run test:universal && npm run test:steg && npm run test:autokey && npm run test:lexeme && npm run test:lexeme-ui",
     "precommit": "npm run test:all"
   },
   "repository": {
