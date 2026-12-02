@@ -6,38 +6,33 @@ export default new BaseTransformer({
     priority: 300,
     category: 'encoding',
     func: function(text) {
-        return [...text].map(c => {
-            const code = c.charCodeAt(0);
-            // Convert each digit of the char code to BCD
-            return code.toString().split('').map(d => {
-                const digit = parseInt(d);
-                return digit.toString(2).padStart(4, '0');
+        // Every UTF-16 code unit is written as five decimal digits so the
+        // reverse can split the digit stream without separators.
+        return Array.from({ length: text.length }, (_, i) => {
+            const code = text.charCodeAt(i);
+            return code.toString().padStart(5, '0').split('').map(d => {
+                return parseInt(d, 10).toString(2).padStart(4, '0');
             }).join(' ');
         }).join(' ');
     },
     reverse: function(text) {
-        try {
-            const bcdGroups = text.trim().split(/\s+/);
-            const chars = [];
-            let currentCode = '';
-            
-            for (let i = 0; i < bcdGroups.length; i++) {
-                if (bcdGroups[i].length === 4 && /^[01]+$/.test(bcdGroups[i])) {
-                    currentCode += parseInt(bcdGroups[i], 2).toString();
-                    if (currentCode.length >= 3) {
-                        const code = parseInt(currentCode);
-                        if (code >= 0 && code <= 65535) {
-                            chars.push(String.fromCharCode(code));
-                            currentCode = '';
-                        }
-                    }
-                }
+        const bcdGroups = text.trim().split(/\s+/);
+        let digits = '';
+        let result = '';
+
+        for (const group of bcdGroups) {
+            if (!/^[01]{4}$/.test(group)) continue;
+            const digit = parseInt(group, 2);
+            if (digit > 9) continue;
+            digits += digit.toString();
+            if (digits.length === 5) {
+                const code = parseInt(digits, 10);
+                if (code <= 65535) result += String.fromCharCode(code);
+                digits = '';
             }
-            
-            return chars.join('');
-        } catch (e) {
-            return text;
         }
+
+        return result;
     },
     preview: function(text) {
         if (!text) return '[bcd]';
@@ -48,4 +43,3 @@ export default new BaseTransformer({
         return cleaned.length >= 4 && /^[01]+$/.test(cleaned) && cleaned.length % 4 === 0;
     }
 });
-
