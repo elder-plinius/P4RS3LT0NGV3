@@ -175,10 +175,16 @@ export default (function() {
             const baseHoles = parseGrille(options.grille || DEFAULT_GRILLE, size);
             const sets = holeSets(baseHoles, size, rotations);
             const grid = parseGrid(text, size);
+            const seen = new Set();
             let result = '';
 
             sets.forEach(function(holes) {
                 holes.forEach(function(pair) {
+                    // Encoding only fills a cell once, so a cell that rotated
+                    // holes reach again must not be read twice.
+                    const cell = pair[0] * size + pair[1];
+                    if (seen.has(cell)) return;
+                    seen.add(cell);
                     result += grid[pair[0]][pair[1]] || '';
                 });
             });
