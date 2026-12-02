@@ -73,9 +73,13 @@ export default new BaseTransformer({
             grid[i] = new Array(key);
         }
         
+        // The last row can be short, so only the first `remainder` columns
+        // hold a letter in that row.
+        const remainder = cleaned.length % key;
         let textIdx = 0;
         for (let j = 0; j < key; j++) {
-            for (let i = 0; i < numRows && textIdx < cleaned.length; i++) {
+            const colRows = remainder === 0 || j < remainder ? numRows : numRows - 1;
+            for (let i = 0; i < colRows && textIdx < cleaned.length; i++) {
                 grid[i][j] = cleaned[textIdx++];
             }
         }
@@ -111,4 +115,3 @@ export default new BaseTransformer({
         return true;
     }
 });
-
