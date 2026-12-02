@@ -582,10 +582,6 @@ const limitations = {
         issues: 'May have issues with emoji and special Unicode characters',
         acceptPartial: true
     },
-    'z85': {
-        issues: 'May have issues with emoji and special Unicode characters',
-        acceptPartial: true
-    },
     'yenc': {
         issues: 'Binary encoding, may be confused with other encodings',
         acceptPartial: true
@@ -1283,4 +1279,3 @@ if (failedTests === 0) {
     console.log(`❌ ${failedTests} test(s) failed!\n`);
     process.exit(1);
 }
-
