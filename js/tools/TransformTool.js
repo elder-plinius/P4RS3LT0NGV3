@@ -13,15 +13,7 @@ class TransformTool extends Tool {
     }
     
     getVueData() {
-        const transforms = (window.transforms && Object.keys(window.transforms).length > 0)
-            ? Object.entries(window.transforms).map(([key, transform]) => ({
-                name: transform.name,
-                func: transform.func.bind(transform),
-                preview: transform.preview.bind(transform),
-                reverse: transform.reverse ? transform.reverse.bind(transform) : null,
-                category: transform.category || 'special'
-            }))
-            : [];
+        const transforms = this.buildTransformsFromWindow();
         
         const categorySet = new Set();
         transforms.forEach(transform => {
@@ -48,7 +40,8 @@ class TransformTool extends Tool {
         const favorites = this.loadFavorites();
         
         return {
-            transformInput: '',
+            transformInput: 'Hello World',
+            transformLexemeAnalysis: { totalFindings: 0, findings: [], summary: 'No Latin-root wording findings.' },
             transformOutput: '',
             activeTransform: null,
             transforms: transforms,
@@ -57,8 +50,80 @@ class TransformTool extends Tool {
             lastUsedTransforms: lastUsed,
             showLastUsed: lastUsed.length > 0,
             favorites: favorites,
-            showFavorites: favorites.length > 0
+            showFavorites: favorites.length > 0,
+            transformOptionPrefs: this.loadTransformOptionPrefs(),
+            transformOptionsModalOpen: false,
+            transformOptionsModalTransform: null,
+            transformOptionsDraft: {},
+            transformSearchQuery: '',
+            transformCategoryFilter: ''
         };
+    }
+
+    buildTransformsFromWindow() {
+        if (typeof window !== 'undefined' && typeof window.syncCustomSpellingAlphabets === 'function') {
+            window.syncCustomSpellingAlphabets();
+        }
+
+        if (!window.transforms || Object.keys(window.transforms).length === 0) {
+            return [];
+        }
+
+        return Object.entries(window.transforms)
+            .filter(([key, transform]) => {
+                if (!transform || !transform.name || !transform.func) {
+                    console.warn(`Transform "${key}" is missing required properties (name or func)`, transform);
+                    return false;
+                }
+                return true;
+            })
+            .map(([key, transform]) => ({
+                transformKey: key,
+                customSpellingId: transform.customSpellingId || null,
+                name: transform.name,
+                func: transform.func.bind(transform),
+                preview: transform.preview ? transform.preview.bind(transform) : function() { return '[preview]'; },
+                reverse: transform.reverse ? transform.reverse.bind(transform) : null,
+                category: transform.category || 'special',
+                configurableOptions: transform.configurableOptions || [],
+                hasConfigurableOptions: Array.isArray(transform.configurableOptions) && transform.configurableOptions.length > 0,
+                inputKind: transform.inputKind === 'text' ? 'text' : 'textarea'
+            }));
+    }
+
+    rebuildTransformCategories(transforms) {
+        const categorySet = new Set();
+        transforms.forEach(transform => {
+            if (transform.category) {
+                categorySet.add(transform.category);
+            }
+        });
+
+        const allCategories = Array.from(categorySet);
+        const categoriesWithoutRandomizer = allCategories.filter(c => c !== 'randomizer');
+        const legendCategories = [...categoriesWithoutRandomizer.sort((a, b) => a.localeCompare(b)), 'randomizer'];
+
+        const savedOrder = this.loadCategoryOrder();
+        const sectionCategories = savedOrder && savedOrder.length > 0
+            ? this.mergeCategoryOrder(allCategories, savedOrder)
+            : [...legendCategories];
+
+        return { legendCategories, sectionCategories };
+    }
+    
+    loadTransformOptionPrefs() {
+        try {
+            const raw = localStorage.getItem('transformOptionPrefs');
+            if (raw) {
+                const d = JSON.parse(raw);
+                if (d && typeof d === 'object' && !Array.isArray(d)) {
+                    return d;
+                }
+            }
+        } catch (e) {
+            console.warn('Failed to load transform option prefs:', e);
+        }
+        return {};
     }
     
     loadCategoryOrder() {
@@ -108,12 +173,18 @@ class TransformTool extends Tool {
             const saved = localStorage.getItem('transformLastUsed');
             if (saved) {
                 const data = JSON.parse(saved);
-                // Filter to only include transforms that still exist
-                if (window.transforms) {
-                    return data.filter(item => {
-                        return Object.values(window.transforms).some(t => t.name === item.name);
-                    }).slice(0, 5); // Keep only top 5
-                }
+                if (!Array.isArray(data)) return [];
+                return data
+                    .filter(item => {
+                        if (item && item.kind === 'translate') {
+                            return typeof item.lang === 'string' && item.lang.length > 0;
+                        }
+                        if (item && item.name && window.transforms) {
+                            return Object.values(window.transforms).some(t => t.name === item.name);
+                        }
+                        return false;
+                    })
+                    .slice(0, 5);
             }
         } catch (e) {
             console.warn('Failed to load last used transforms:', e);
@@ -148,12 +219,17 @@ class TransformTool extends Tool {
             const saved = localStorage.getItem('transformFavorites');
             if (saved) {
                 const data = JSON.parse(saved);
-                // Filter to only include transforms that still exist
-                if (window.transforms) {
-                    return data.filter(transformName => {
-                        return Object.values(window.transforms).some(t => t.name === transformName);
-                    });
-                }
+                if (!Array.isArray(data)) return [];
+                if (!window.transforms) return [];
+                return data.filter(entry => {
+                    if (typeof entry === 'string') {
+                        return Object.values(window.transforms).some(t => t.name === entry);
+                    }
+                    if (entry && entry.kind === 'translate' && typeof entry.lang === 'string') {
+                        return entry.lang.length > 0;
+                    }
+                    return false;
+                });
             }
         } catch (e) {
             console.warn('Failed to load favorites:', e);
@@ -176,8 +252,248 @@ class TransformTool extends Tool {
                 const transform = this.transforms.find(t => t.name === transformName);
                 return transform ? transform.category : 'special';
             },
+            getTransformKey: function(transform) {
+                if (!transform) {
+                    return '';
+                }
+                return transform.customSpellingId || transform.transformKey || transform.name;
+            },
+            /**
+             * True if this transform should show the options gear (uses saved prefs + defaults in decoder).
+             * Falls back to window.transforms when the Vue copy omits configurableOptions.
+             */
+            transformHasOptionsUI: function(transform) {
+                if (!transform || !transform.name) {
+                    return false;
+                }
+                const list = transform.configurableOptions;
+                if (Array.isArray(list) && list.length > 0) {
+                    return true;
+                }
+                if (window.transforms) {
+                    const full = Object.values(window.transforms).find(function(t) {
+                        return t && t.name === transform.name;
+                    });
+                    return !!(full && full.configurableOptions && full.configurableOptions.length);
+                }
+                return false;
+            },
+            getMergedOptionsForTransform: function(transformName) {
+                if (typeof window.getMergedTransformOptionsForName === 'function') {
+                    return window.getMergedTransformOptionsForName(transformName, this.transforms);
+                }
+                return {};
+            },
+            transformInputControlKind: function() {
+                if (!this.activeTransform || this.activeTransform.inputKind !== 'text') {
+                    return 'textarea';
+                }
+                return 'text';
+            },
+            transformRefreshLexemeAnalysis: function() {
+                if (typeof window === 'undefined' || !window.LexemeAnalysis || typeof window.LexemeAnalysis.analyze !== 'function') {
+                    this.transformLexemeAnalysis = { totalFindings: 0, findings: [], summary: 'Lexeme analysis unavailable.' };
+                    return;
+                }
+                this.transformLexemeAnalysis = window.LexemeAnalysis.analyze(this.transformInput);
+            },
+            transformGetLexemeAnalysis: function() {
+                return this.transformLexemeAnalysis || { totalFindings: 0, findings: [], summary: 'No Latin-root wording findings.' };
+            },
+            transformNeutralizeInput: function() {
+                const analysis = this.transformGetLexemeAnalysis();
+                if (!analysis.totalFindings || !window.LexemeAnalysis || typeof window.LexemeAnalysis.neutralizeText !== 'function') {
+                    return;
+                }
+                this.transformInput = window.LexemeAnalysis.neutralizeText(this.transformInput, analysis);
+                if (typeof this.showNotification === 'function') {
+                    this.showNotification('Applied neutral Latin-root rewrites', 'success', 'fas fa-seedling');
+                }
+            },
+            transformApplyLexemeRewrite: function(term, rewrite) {
+                if (!term || !rewrite) {
+                    return;
+                }
+                const escapedTerm = String(term).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                this.transformInput = this.transformInput.replace(new RegExp('\\b' + escapedTerm + '\\b', 'i'), rewrite);
+                if (typeof this.showNotification === 'function') {
+                    this.showNotification('Applied rewrite for ' + term, 'success', 'fas fa-pen');
+                }
+            },
+            openTransformOptions: function(transform, event) {
+                if (event) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+                if (!transform || !this.transformHasOptionsUI(transform)) {
+                    return;
+                }
+                let modalTransform = transform;
+                if (!modalTransform.configurableOptions || !modalTransform.configurableOptions.length) {
+                    const full = window.transforms && Object.values(window.transforms).find(function(tr) {
+                        return tr && tr.name === transform.name;
+                    });
+                    if (full && full.configurableOptions && full.configurableOptions.length) {
+                        modalTransform = Object.assign({}, transform, {
+                            configurableOptions: full.configurableOptions
+                        });
+                    }
+                }
+                this.transformOptionsModalTransform = modalTransform;
+                this.transformOptionsDraft = Object.assign({}, this.getMergedOptionsForTransform(transform.name));
+                this.transformOptionsModalOpen = true;
+            },
+            closeTransformOptions: function() {
+                this.transformOptionsModalOpen = false;
+                this.transformOptionsModalTransform = null;
+                this.transformOptionsDraft = {};
+            },
+            setTransformOptionDraft: function(id, value) {
+                this.$set(this.transformOptionsDraft, id, value);
+            },
+            resetTransformOptionsToDefaults: function() {
+                const t = this.transformOptionsModalTransform;
+                if (!t || !t.configurableOptions) {
+                    return;
+                }
+                t.configurableOptions.forEach(opt => {
+                    let v = opt.default;
+                    if (v === undefined || v === null) {
+                        if (opt.type === 'boolean') {
+                            v = false;
+                        } else if (opt.type === 'select' && opt.options && opt.options.length) {
+                            v = opt.options[0].value;
+                        } else if (opt.type === 'number') {
+                            v = 0;
+                        } else {
+                            v = '';
+                        }
+                    }
+                    this.$set(this.transformOptionsDraft, opt.id, v);
+                });
+            },
+            commitTransformOptions: function() {
+                if (!this.transformOptionsModalTransform) {
+                    return;
+                }
+                const name = this.transformOptionsModalTransform.name;
+                this.$set(this.transformOptionPrefs, name, Object.assign({}, this.transformOptionsDraft));
+                try {
+                    localStorage.setItem('transformOptionPrefs', JSON.stringify(this.transformOptionPrefs));
+                } catch (e) {
+                    console.warn('Failed to save transform option prefs:', e);
+                }
+                this.showNotification('Options saved', 'success', 'fas fa-gear');
+                this.closeTransformOptions();
+                if (this.activeTransform && this.activeTransform.name === name && this.transformInput) {
+                    const opts = this.getMergedOptionsForTransform(name);
+                    this.transformOutput = this.activeTransform.func(this.transformInput, opts);
+                }
+            },
             getTransformsByCategory: function(category) {
-                return this.transforms.filter(transform => transform.category === category);
+                const list = this.transforms.filter(transform => transform.category === category);
+                if (!this.favorites || this.favorites.length === 0) return list;
+                return list.filter(t =>
+                    !this.favorites.some(f => typeof f === 'string' && f === t.name)
+                );
+            },
+            formatCategoryLabel: function(category) {
+                return String(category || '').replace(/_/g, ' ');
+            },
+            toggleCategoryFilter: function(category) {
+                this.transformCategoryFilter = this.transformCategoryFilter === category ? '' : category;
+            },
+            clearTransformFilters: function() {
+                this.transformSearchQuery = '';
+                this.transformCategoryFilter = '';
+            },
+            transformSearchActive: function() {
+                return String(this.transformSearchQuery || '').trim().length > 0;
+            },
+            transformMatchesSearchText: function(text) {
+                const query = String(this.transformSearchQuery || '').trim().toLowerCase();
+                if (!query) {
+                    return true;
+                }
+                return String(text || '').toLowerCase().indexOf(query) !== -1;
+            },
+            transformMatchesSearch: function(transform) {
+                return this.transformMatchesSearchText(transform && transform.name);
+            },
+            getFilteredTransformsByCategory: function(category) {
+                const list = this.getTransformsByCategory(category);
+                if (!this.transformSearchActive()) {
+                    return list;
+                }
+                return list.filter(t => this.transformMatchesSearch(t));
+            },
+            categorySectionVisible: function(category) {
+                if (this.transformCategoryFilter && this.transformCategoryFilter !== category) {
+                    return false;
+                }
+                return this.getFilteredTransformsByCategory(category).length > 0;
+            },
+            displayItemMatchesFilters: function(item) {
+                if (!item) {
+                    return false;
+                }
+                if (this.transformCategoryFilter) {
+                    if (item.type === 'translate') {
+                        return false;
+                    }
+                    if (item.type === 'transform' && item.transform) {
+                        const category = item.transform.category || this.getDisplayCategory(item.transform.name);
+                        if (category !== this.transformCategoryFilter) {
+                            return false;
+                        }
+                    }
+                }
+                if (!this.transformSearchActive()) {
+                    return true;
+                }
+                if (item.type === 'translate') {
+                    return this.transformMatchesSearchText(item.langName);
+                }
+                if (item.type === 'transform' && item.transform) {
+                    return this.transformMatchesSearch(item.transform);
+                }
+                return true;
+            },
+            getFilteredFavoriteDisplayItems: function() {
+                return this.getFavoriteDisplayItems().filter(item => this.displayItemMatchesFilters(item));
+            },
+            getFilteredLastUsedDisplayItems: function() {
+                return this.getLastUsedDisplayItems().filter(item => this.displayItemMatchesFilters(item));
+            },
+            favoritesSectionVisible: function() {
+                return this.showFavorites && this.getFilteredFavoriteDisplayItems().length > 0;
+            },
+            lastUsedSectionVisible: function() {
+                return this.showLastUsed && this.getFilteredLastUsedDisplayItems().length > 0;
+            },
+            translateSectionVisible: function() {
+                if (this.transformCategoryFilter) {
+                    return false;
+                }
+                if (!this.transformSearchActive()) {
+                    return true;
+                }
+                const langs = (this.translateMainLangs || [])
+                    .concat(this.translateExoticLangs || [])
+                    .concat(this.translateCustomLangs || []);
+                return langs.some(lang => this.transformMatchesSearchText(lang.name));
+            },
+            translateLangVisible: function(langName) {
+                return this.transformMatchesSearchText(langName);
+            },
+            transformListHasNoMatches: function() {
+                if (!this.transformSearchActive() && !this.transformCategoryFilter) {
+                    return false;
+                }
+                if (this.favoritesSectionVisible() || this.lastUsedSectionVisible() || this.translateSectionVisible()) {
+                    return false;
+                }
+                return !this.categories.some(category => this.categorySectionVisible(category));
             },
             isSpecialCategory: function(category) {
                 return category === 'randomizer';
@@ -204,7 +520,8 @@ class TransformTool extends Tool {
                             this.showNotification(`Mixed with: ${transformsList}`, 'success', 'fas fa-random');
                         }
                     } else {
-                        this.transformOutput = transform.func(this.transformInput);
+                        const opts = this.getMergedOptionsForTransform(transform.name);
+                        this.transformOutput = transform.func(this.transformInput, opts);
                     }
                     
                     this.isTransformCopy = true;
@@ -232,57 +549,131 @@ class TransformTool extends Tool {
             saveLastUsedTransform: function(transformName) {
                 try {
                     let lastUsed = this.lastUsedTransforms || [];
-                    
-                    // Remove if already exists
-                    lastUsed = lastUsed.filter(item => item.name !== transformName);
-                    
-                    // Add to front with timestamp
+                    lastUsed = lastUsed.filter(item => {
+                        if (item.kind === 'translate') return true;
+                        return item.name !== transformName;
+                    });
                     lastUsed.unshift({
                         name: transformName,
                         timestamp: Date.now()
                     });
-                    
-                    // Keep only last 5
                     lastUsed = lastUsed.slice(0, 5);
-                    
                     this.lastUsedTransforms = lastUsed;
                     this.showLastUsed = lastUsed.length > 0;
-                    
                     localStorage.setItem('transformLastUsed', JSON.stringify(lastUsed));
                 } catch (e) {
                     console.warn('Failed to save last used transform:', e);
                 }
             },
-            getLastUsedTransforms: function() {
+            saveLastUsedTranslate: function(langName, isCustom) {
+                try {
+                    let lastUsed = this.lastUsedTransforms || [];
+                    const c = !!isCustom;
+                    lastUsed = lastUsed.filter(item => {
+                        if (item.kind === 'translate') {
+                            return !(item.lang === langName && !!item.custom === c);
+                        }
+                        return true;
+                    });
+                    lastUsed.unshift({
+                        kind: 'translate',
+                        lang: langName,
+                        custom: c,
+                        timestamp: Date.now()
+                    });
+                    lastUsed = lastUsed.slice(0, 5);
+                    this.lastUsedTransforms = lastUsed;
+                    this.showLastUsed = lastUsed.length > 0;
+                    localStorage.setItem('transformLastUsed', JSON.stringify(lastUsed));
+                } catch (e) {
+                    console.warn('Failed to save last used translate:', e);
+                }
+            },
+            getLastUsedDisplayItems: function() {
                 if (!this.lastUsedTransforms || this.lastUsedTransforms.length === 0) {
                     return [];
                 }
-                
-                return this.lastUsedTransforms
-                    .map(item => {
-                        return this.transforms.find(t => t.name === item.name);
-                    })
-                    .filter(t => t !== undefined);
+                const out = [];
+                for (let i = 0; i < this.lastUsedTransforms.length; i++) {
+                    const item = this.lastUsedTransforms[i];
+                    if (item.kind === 'translate') {
+                        out.push({
+                            type: 'translate',
+                            key: 'lu-tx-' + item.lang + '-' + !!item.custom + '-' + (item.timestamp || i),
+                            langName: item.lang,
+                            custom: !!item.custom
+                        });
+                    } else if (item.name) {
+                        const t = this.transforms.find(tr => tr.name === item.name);
+                        if (t) {
+                            out.push({ type: 'transform', key: 'lu-tr-' + item.name + '-' + i, transform: t });
+                        }
+                    }
+                }
+                return out;
+            },
+            getFavoriteDisplayItems: function() {
+                if (!this.favorites || this.favorites.length === 0) return [];
+                const out = [];
+                for (let i = 0; i < this.favorites.length; i++) {
+                    const f = this.favorites[i];
+                    if (typeof f === 'string') {
+                        const t = this.transforms.find(tr => tr.name === f);
+                        if (t) out.push({ type: 'transform', key: 'fav-tr-' + f, transform: t });
+                    } else if (f && f.kind === 'translate' && f.lang) {
+                        out.push({
+                            type: 'translate',
+                            key: 'fav-tx-' + f.lang + '-' + !!f.custom,
+                            langName: f.lang,
+                            custom: !!f.custom
+                        });
+                    }
+                }
+                return out;
             },
             toggleFavorite: function(transformName, event) {
+                if (typeof transformName !== 'string') return;
                 if (event) {
                     event.preventDefault();
                     event.stopPropagation();
                 }
-                
                 const index = this.favorites.indexOf(transformName);
                 if (index > -1) {
-                    // Remove from favorites
                     this.favorites.splice(index, 1);
                     this.showNotification('Removed from favorites', 'success', 'fas fa-star');
                 } else {
-                    // Add to favorites
                     this.favorites.push(transformName);
                     this.showNotification('Added to favorites', 'success', 'fas fa-star');
                 }
-                
                 this.showFavorites = this.favorites.length > 0;
                 this.saveFavorites(this.favorites);
+            },
+            toggleTranslateFavorite: function(langName, custom, event) {
+                if (event) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+                const c = !!custom;
+                const idx = this.favorites.findIndex(f => {
+                    if (typeof f === 'string') return false;
+                    return f && f.kind === 'translate' && f.lang === langName && !!f.custom === c;
+                });
+                if (idx > -1) {
+                    this.favorites.splice(idx, 1);
+                    this.showNotification('Removed from favorites', 'success', 'fas fa-star');
+                } else {
+                    this.favorites.push({ kind: 'translate', lang: langName, custom: c });
+                    this.showNotification('Added to favorites', 'success', 'fas fa-star');
+                }
+                this.showFavorites = this.favorites.length > 0;
+                this.saveFavorites(this.favorites);
+            },
+            isTranslateFavorite: function(langName, custom) {
+                const c = !!custom;
+                return this.favorites && this.favorites.some(f =>
+                    f && typeof f === 'object' && f.kind === 'translate' &&
+                    f.lang === langName && !!f.custom === c
+                );
             },
             isFavorite: function(transformName) {
                 return this.favorites && this.favorites.includes(transformName);
@@ -291,11 +682,9 @@ class TransformTool extends Tool {
                 if (!this.favorites || this.favorites.length === 0) {
                     return [];
                 }
-                
                 return this.favorites
-                    .map(transformName => {
-                        return this.transforms.find(t => t.name === transformName);
-                    })
+                    .filter(f => typeof f === 'string')
+                    .map(transformName => this.transforms.find(t => t.name === transformName))
                     .filter(t => t !== undefined);
             },
             saveFavorites: function(favorites) {
@@ -346,63 +735,56 @@ class TransformTool extends Tool {
             },
             autoTransform: function() {
                 if (this.transformInput && this.activeTransform && this.activeTab === 'transforms') {
+                    const opts = this.getMergedOptionsForTransform(this.activeTransform.name);
                     const segments = window.EmojiUtils.splitEmojis(this.transformInput);
                     const transformedSegments = segments.map(segment => {
                         if (segment.length > 1 || /[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}]/u.test(segment)) {
                             return segment;
                         }
-                        return this.activeTransform.func(segment);
+                        return this.activeTransform.func(segment, opts);
                     });
                     this.transformOutput = window.EmojiUtils.joinEmojis(transformedSegments);
                 }
             },
-            initializeCategoryNavigation: function() {
-                this.$nextTick(() => {
-                    const legendItems = document.querySelectorAll('.transform-category-legend .legend-item');
-                    legendItems.forEach(item => {
-                        const newItem = item.cloneNode(true);
-                        item.parentNode.replaceChild(newItem, item);
-                    });
-                    
-                    document.querySelectorAll('.transform-category-legend .legend-item').forEach(item => {
-                        item.addEventListener('click', () => {
-                            const targetId = item.getAttribute('data-target');
-                            if (targetId) {
-                                const targetElement = document.getElementById(targetId);
-                                if (targetElement) {
-                                    document.querySelectorAll('.transform-category-legend .legend-item').forEach(li => {
-                                        li.classList.remove('active-category');
-                                    });
-                                    item.classList.add('active-category');
-                                    
-                                    const inputSection = document.querySelector('.input-section');
-                                    const inputSectionHeight = inputSection.offsetHeight;
-                                    const elementPosition = targetElement.getBoundingClientRect().top + window.pageYOffset;
-                                    const offsetPosition = elementPosition - inputSectionHeight - 10;
-                                    
-                                    window.scrollTo({
-                                        top: offsetPosition,
-                                        behavior: 'smooth'
-                                    });
-                                    
-                                    targetElement.classList.add('highlight-section');
-                                    setTimeout(() => {
-                                        targetElement.classList.remove('highlight-section');
-                                    }, 1000);
-                                }
-                            }
-                        });
-                    });
-                });
-            }
+            refreshCustomSpellingTransforms: function() {
+                const transformTool = window.toolRegistry && window.toolRegistry.get('transforms');
+                if (!transformTool || typeof transformTool.buildTransformsFromWindow !== 'function') {
+                    return;
+                }
+
+                const previousCustomCount = (this.transforms || []).filter(function(t) {
+                    return t.category === 'custom_spelling';
+                }).length;
+
+                this.transforms = transformTool.buildTransformsFromWindow();
+                const categories = transformTool.rebuildTransformCategories(this.transforms);
+                this.legendCategories = categories.legendCategories;
+                this.categories = categories.sectionCategories;
+
+                const nextCustomCount = this.transforms.filter(function(t) {
+                    return t.category === 'custom_spelling';
+                }).length;
+                if (nextCustomCount !== previousCustomCount) {
+                    this.saveCategoryOrder(this.categories);
+                }
+            },
         };
     }
     
     getVueWatchers() {
         return {
             transformInput() {
+                if (typeof this.transformRefreshLexemeAnalysis === 'function') {
+                    this.transformRefreshLexemeAnalysis();
+                }
                 if (this.activeTransform && this.activeTab === 'transforms') {
-                    this.transformOutput = this.activeTransform.func(this.transformInput);
+                    const opts = this.getMergedOptionsForTransform(this.activeTransform.name);
+                    this.transformOutput = this.activeTransform.func(this.transformInput, opts);
+                }
+            },
+            transformOptionsModalOpen(val) {
+                if (typeof document !== 'undefined') {
+                    document.body.classList.toggle('transform-options-modal-open', !!val);
                 }
             }
         };
@@ -411,7 +793,9 @@ class TransformTool extends Tool {
     getVueLifecycle() {
         return {
             mounted() {
-                this.initializeCategoryNavigation();
+                if (typeof this.refreshCustomSpellingTransforms === 'function') {
+                    this.refreshCustomSpellingTransforms();
+                }
                 
                 // Save initial category order to localStorage if it doesn't exist
                 // This ensures consistent state for category reordering operations
@@ -428,9 +812,9 @@ class TransformTool extends Tool {
     }
     
     onActivate(vueInstance) {
-        vueInstance.$nextTick(() => {
-            vueInstance.initializeCategoryNavigation();
-        });
+        if (typeof vueInstance.refreshCustomSpellingTransforms === 'function') {
+            vueInstance.refreshCustomSpellingTransforms();
+        }
     }
 }
 
@@ -440,6 +824,5 @@ if (typeof module !== 'undefined' && module.exports) {
 } else {
     window.TransformTool = TransformTool;
 }
-
 
 

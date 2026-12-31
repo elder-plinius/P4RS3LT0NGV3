@@ -3,7 +3,7 @@
                     <div class="transform-section">
                         <div class="section-header-card">
                             <div class="section-header-card-title">
-                                <i class="fas fa-grip-lines"></i>
+                                <i class="fas fa-scissors"></i>
                                 <h3>Message Splitter</h3>
                             </div>
                             <p class="section-header-card-description">Split text into multiple copyable chunks. Each message can be transformed and encapsulated individually.</p>
@@ -26,6 +26,10 @@
                                 <select v-model="splitterMode">
                                     <option value="chunk">Character Chunks</option>
                                     <option value="word">Split Words</option>
+                                    <option value="sentence">Sentences</option>
+                                    <option value="line">Lines</option>
+                                    <option value="pattern">Custom Pattern (Regex)</option>
+                                    <option value="token">Token-Based</option>
                                 </select>
                             </label>
                             
@@ -58,6 +62,45 @@
                                 <input type="checkbox" v-model="splitterSplitFirstWord" />
                                 <span>Split First Word</span>
                             </label>
+                            
+                            <!-- Sentence mode options -->
+                            <label v-if="splitterMode === 'sentence'" class="switch neon">
+                                <input type="checkbox" v-model="splitterPreserveEmptyLines" />
+                                <span>Preserve Empty Lines</span>
+                            </label>
+                            
+                            <!-- Line mode options -->
+                            <label v-if="splitterMode === 'line'" class="switch neon">
+                                <input type="checkbox" v-model="splitterPreserveEmptyLines" />
+                                <span>Preserve Empty Lines</span>
+                            </label>
+                            
+                            <!-- Custom pattern options -->
+                            <label v-if="splitterMode === 'pattern'">
+                                Regex Pattern
+                                <input type="text" v-model="splitterCustomPattern" placeholder="\\s+" />
+                            </label>
+                            
+                            <label v-if="splitterMode === 'pattern'" class="switch neon">
+                                <input type="checkbox" v-model="splitterPatternIncludeDelimiter" />
+                                <span>Include Delimiter</span>
+                            </label>
+                            
+                            <!-- Token-based options -->
+                            <label v-if="splitterMode === 'token'">
+                                Tokenizer
+                                <select v-model="splitterTokenizer">
+                                    <option value="cl100k">cl100k (GPT-3.5/GPT-4)</option>
+                                    <option value="o200k">o200k (GPT-4o)</option>
+                                    <option value="p50k">p50k (Code editing models)</option>
+                                    <option value="r50k">r50k (GPT-2/GPT-3)</option>
+                                </select>
+                            </label>
+                            
+                            <label v-if="splitterMode === 'token'">
+                                Tokens Per Chunk
+                                <input type="number" v-model.number="splitterTokenCount" min="1" max="1000" placeholder="3" />
+                            </label>
                         </div>
 
                         <!-- Transform Section -->
@@ -69,28 +112,12 @@
                             <div class="transform-chain">
                                 <div class="transform-chain-inline">
                                     <div v-for="(transform, index) in splitterTransforms" :key="'transform-'+index" class="transform-chain-item">
-                                        <select v-model="splitterTransforms[index]" @change="handleTransformChange(index)">
-                                            <option value="">None</option>
-                                            <optgroup v-if="getFavoriteTransforms().length > 0" label="⭐ Favorites">
-                                                <option v-for="t in getFavoriteTransforms()" :key="t.name" :value="t.name">
-                                                    {{ t.name }}
-                                                </option>
-                                            </optgroup>
-                                            <optgroup 
-                                                v-for="category in categoryOrder" 
-                                                :key="category"
-                                                :label="getCategoryDisplayName(category)"
-                                                v-if="getTransformsByCategory(category).length > 0"
-                                            >
-                                                <option 
-                                                    v-for="t in getTransformsByCategory(category)" 
-                                                    :key="t.name" 
-                                                    :value="t.name"
-                                                >
-                                                    {{ t.name }}
-                                                </option>
-                                            </optgroup>
-                                        </select>
+                                        <transform-select
+                                            v-model="splitterTransforms[index]"
+                                            show-empty
+                                            empty-label="None"
+                                            @change="handleTransformChange(index)"
+                                        ></transform-select>
                                         <i v-if="index < splitterTransforms.length - 1" class="fas fa-arrow-right transform-arrow"></i>
                                     </div>
                                 </div>
@@ -101,12 +128,17 @@
                         <div class="encapsulation-section">
                             <div class="section-header">
                                 <h4><i class="fas fa-bracket-curly"></i> Encapsulation</h4>
-                                <p>Wrap each message with custom start and end strings</p>
+                                <p>Wrap each message with custom start and end strings. Use iterator marker to insert split numbers.</p>
                             </div>
                             <div class="options-grid">
                                 <label>
+                                    Iterator Marker
+                                    <input type="text" v-model="splitterIteratorMarker" placeholder="{n}" />
+                                    <small>This marker will be replaced with the split number (1, 2, 3...)</small>
+                                </label>
+                                <label>
                                     Start String (optional)
-                                    <input type="text" v-model="splitterStartWrap" placeholder="e.g., $, <, [" />
+                                    <input type="text" v-model="splitterStartWrap" placeholder="e.g., Message {n}: " />
                                 </label>
                                 <label>
                                     End String (optional)
@@ -127,9 +159,9 @@
                         </div>
 
                         <!-- Generate Button -->
-                        <div class="token-bomb-actions splitter-actions">
-                            <button class="transform-button" @click="generateSplitMessages">
-                                <i class="fas fa-cut"></i> Split Messages
+                        <div class="tool-toolbar">
+                            <button type="button" class="transform-button tool-primary-btn" @click="generateSplitMessages">
+                                <i class="fas fa-scissors"></i> Split Messages
                             </button>
                             <button class="action-button copy" v-if="splitMessages.length" @click="copyAllSplitMessages">
                                 <i class="fas fa-copy"></i> Copy All

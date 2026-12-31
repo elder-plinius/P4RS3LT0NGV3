@@ -175,6 +175,15 @@ window.ToolRegistry = ToolRegistry;
 window.toolRegistry = new ToolRegistry();
 
 // Auto-register tools if they're available
+if (typeof AntiClassifierTool !== 'undefined') {
+    window.toolRegistry.register(new AntiClassifierTool());
+}
+if (typeof BijectionTool !== 'undefined') {
+    window.toolRegistry.register(new BijectionTool());
+}
+if (typeof CodesTool !== 'undefined') {
+    window.toolRegistry.register(new CodesTool());
+}
 if (typeof DecodeTool !== 'undefined') {
     window.toolRegistry.register(new DecodeTool());
 }
@@ -189,6 +198,9 @@ if (typeof MutationTool !== 'undefined') {
 }
 if (typeof PromptCraftTool !== 'undefined') {
     window.toolRegistry.register(new PromptCraftTool());
+}
+if (typeof SpellingAlphabetTool !== 'undefined') {
+    window.toolRegistry.register(new SpellingAlphabetTool());
 }
 if (typeof SplitterTool !== 'undefined') {
     window.toolRegistry.register(new SplitterTool());
