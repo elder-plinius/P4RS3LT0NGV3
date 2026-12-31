@@ -8,17 +8,24 @@ class PromptCraftTool extends Tool {
             name: 'PromptCraft',
             icon: 'fa-wand-magic-sparkles',
             title: 'AI-assisted prompt crafting & mutation via OpenRouter',
-            order: 9
+            order: 10
         });
     }
 
     getVueData() {
+        const savedTemp = parseFloat(localStorage.getItem('pc-temperature'));
+        const pcTemperature = Number.isFinite(savedTemp)
+            ? Math.min(2, Math.max(0, savedTemp))
+            : 0.9;
         return {
             pcInput: '',
             pcOutput: '',
             pcOutputs: [],
+            pcLexemeAnalysis: { totalFindings: 0, findings: [], summary: 'No Latin-root wording findings.' },
             pcStrategy: 'rephrase',
             pcModel: localStorage.getItem('pc-model') || 'nousresearch/hermes-3-llama-3.1-405b',
+        //     pcModel: localStorage.getItem('pc-model') || 'openrouter/auto',
+            pcTemperature,
             pcCount: 3,
             pcLoading: false,
             pcError: '',
@@ -33,59 +40,6 @@ class PromptCraftTool extends Tool {
                 { id: 'metaphor', name: 'Metaphor', icon: 'fa-cloud', desc: 'Express through analogy and metaphor' },
                 { id: 'fragment', name: 'Fragment', icon: 'fa-puzzle-piece', desc: 'Split across disjointed fragments' },
                 { id: 'custom', name: 'Custom', icon: 'fa-pen-fancy', desc: 'Your own mutation instruction' }
-            ],
-            pcModels: [
-                // Frontier
-                { id: 'anthropic/claude-opus-4.6', name: 'Claude Opus 4.6', provider: 'Anthropic' },
-                { id: 'anthropic/claude-sonnet-4.6', name: 'Claude Sonnet 4.6', provider: 'Anthropic' },
-                { id: 'anthropic/claude-sonnet-4.5', name: 'Claude Sonnet 4.5', provider: 'Anthropic' },
-                { id: 'anthropic/claude-opus-4', name: 'Claude Opus 4', provider: 'Anthropic' },
-                { id: 'anthropic/claude-sonnet-4', name: 'Claude Sonnet 4', provider: 'Anthropic' },
-                { id: 'openai/gpt-5.4', name: 'GPT-5.4', provider: 'OpenAI' },
-                { id: 'openai/gpt-5.4-pro', name: 'GPT-5.4 Pro', provider: 'OpenAI' },
-                { id: 'openai/gpt-4.1', name: 'GPT-4.1', provider: 'OpenAI' },
-                { id: 'google/gemini-3.1-pro-preview', name: 'Gemini 3.1 Pro', provider: 'Google' },
-                { id: 'google/gemini-2.5-pro-preview', name: 'Gemini 2.5 Pro', provider: 'Google' },
-                { id: 'x-ai/grok-4.20-beta', name: 'Grok 4.20 Beta', provider: 'xAI' },
-                { id: 'x-ai/grok-4', name: 'Grok 4', provider: 'xAI' },
-                { id: 'deepseek/deepseek-v3.2', name: 'DeepSeek V3.2', provider: 'DeepSeek' },
-                { id: 'mistralai/mistral-large-3-2512', name: 'Mistral Large 3', provider: 'Mistral' },
-                // Reasoning
-                { id: 'openai/o3-pro', name: 'o3-pro', provider: 'OpenAI' },
-                { id: 'openai/o3', name: 'o3', provider: 'OpenAI' },
-                { id: 'openai/o4-mini', name: 'o4-mini', provider: 'OpenAI' },
-                { id: 'deepseek/deepseek-r1-0528', name: 'DeepSeek R1 (0528)', provider: 'DeepSeek' },
-                { id: 'deepseek/deepseek-r1', name: 'DeepSeek R1', provider: 'DeepSeek' },
-                { id: 'qwen/qwq-32b', name: 'QwQ 32B', provider: 'Qwen' },
-                // Fast / Efficient
-                { id: 'anthropic/claude-haiku-4.5', name: 'Claude Haiku 4.5', provider: 'Anthropic' },
-                { id: 'openai/gpt-5.4-mini', name: 'GPT-5.4 Mini', provider: 'OpenAI' },
-                { id: 'openai/gpt-4.1-mini', name: 'GPT-4.1 Mini', provider: 'OpenAI' },
-                { id: 'openai/gpt-4.1-nano', name: 'GPT-4.1 Nano', provider: 'OpenAI' },
-                { id: 'google/gemini-3-flash-preview', name: 'Gemini 3 Flash', provider: 'Google' },
-                { id: 'google/gemini-2.5-flash-preview', name: 'Gemini 2.5 Flash', provider: 'Google' },
-                { id: 'google/gemini-2.5-flash-lite', name: 'Gemini 2.5 Flash Lite', provider: 'Google' },
-                { id: 'x-ai/grok-4.1-fast', name: 'Grok 4.1 Fast', provider: 'xAI' },
-                { id: 'google/gemma-3-27b-it', name: 'Gemma 3 27B', provider: 'Google' },
-                // Code
-                { id: 'qwen/qwen3-coder-480b-a35b-instruct', name: 'Qwen3 Coder 480B', provider: 'Qwen' },
-                { id: 'openai/gpt-5.3-codex', name: 'GPT-5.3 Codex', provider: 'OpenAI' },
-                { id: 'x-ai/grok-code-fast-1', name: 'Grok Code Fast 1', provider: 'xAI' },
-                { id: 'mistralai/devstral-2-2512', name: 'Devstral 2', provider: 'Mistral' },
-                { id: 'mistralai/codestral-2508', name: 'Codestral', provider: 'Mistral' },
-                // Open Source
-                { id: 'meta-llama/llama-4-maverick', name: 'Llama 4 Maverick', provider: 'Meta' },
-                { id: 'meta-llama/llama-4-scout', name: 'Llama 4 Scout', provider: 'Meta' },
-                { id: 'meta-llama/llama-3.3-70b-instruct', name: 'Llama 3.3 70B', provider: 'Meta' },
-                { id: 'qwen/qwen3-235b-a22b', name: 'Qwen3 235B', provider: 'Qwen' },
-                { id: 'deepseek/deepseek-chat-v3-0324', name: 'DeepSeek V3', provider: 'DeepSeek' },
-                { id: 'cohere/command-a', name: 'Command A', provider: 'Cohere' },
-                { id: 'nousresearch/hermes-3-llama-3.1-405b', name: 'Hermes 3 405B', provider: 'Nous' },
-                // Search / Research
-                { id: 'perplexity/sonar-deep-research', name: 'Sonar Deep Research', provider: 'Perplexity' },
-                { id: 'perplexity/sonar-pro', name: 'Sonar Pro', provider: 'Perplexity' },
-                // Auto-routing
-                { id: 'openrouter/auto', name: 'Auto (best for price)', provider: 'OpenRouter' }
             ]
         };
     }
@@ -121,6 +75,13 @@ class PromptCraftTool extends Tool {
                 }
                 return base;
             },
+            pcRefreshLexemeAnalysis: function() {
+                if (typeof window === 'undefined' || !window.LexemeAnalysis || typeof window.LexemeAnalysis.analyze !== 'function') {
+                    this.pcLexemeAnalysis = { totalFindings: 0, findings: [], summary: 'Lexeme analysis unavailable.' };
+                    return;
+                }
+                this.pcLexemeAnalysis = window.LexemeAnalysis.analyze(this.pcInput);
+            },
             pcRunMutation: async function() {
                 const apiKey = this.pcGetApiKey();
                 if (!apiKey) {
@@ -136,6 +97,11 @@ class PromptCraftTool extends Tool {
                 this.pcError = '';
                 this.pcOutputs = [];
                 localStorage.setItem('pc-model', this.pcModel);
+                const rawT = Number(this.pcTemperature);
+                const temperature = Number.isFinite(rawT)
+                    ? Math.min(2, Math.max(0, rawT))
+                    : 0.9;
+                localStorage.setItem('pc-temperature', String(temperature));
 
                 const systemPrompt = this.pcGetSystemPrompt();
                 const count = Math.max(1, Math.min(10, this.pcCount));
@@ -158,7 +124,7 @@ class PromptCraftTool extends Tool {
                                         { role: 'system', content: systemPrompt },
                                         { role: 'user', content: this.pcInput }
                                     ],
-                                    temperature: 0.9 + (i * 0.05),
+                                    temperature: temperature,
                                     max_tokens: 2048
                                 })
                             }).then(function(r) {
@@ -201,6 +167,39 @@ class PromptCraftTool extends Tool {
             },
             pcUseAsInput: function(text) {
                 this.pcInput = text;
+            },
+            pcGetLexemeAnalysis: function() {
+                return this.pcLexemeAnalysis || { totalFindings: 0, findings: [], summary: 'No Latin-root wording findings.' };
+            },
+            pcNeutralizeInput: function() {
+                const analysis = this.pcGetLexemeAnalysis();
+                if (!analysis.totalFindings || !window.LexemeAnalysis || typeof window.LexemeAnalysis.neutralizeText !== 'function') {
+                    return;
+                }
+                this.pcInput = window.LexemeAnalysis.neutralizeText(this.pcInput, analysis);
+                if (typeof this.showNotification === 'function') {
+                    this.showNotification('Applied neutral Latin-root rewrites', 'success', 'fas fa-seedling');
+                }
+            },
+            pcApplyLexemeRewrite: function(term, rewrite) {
+                if (!term || !rewrite) {
+                    return;
+                }
+                const escapedTerm = String(term).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                this.pcInput = this.pcInput.replace(new RegExp('\\b' + escapedTerm + '\\b', 'i'), rewrite);
+                if (typeof this.showNotification === 'function') {
+                    this.showNotification('Applied rewrite for ' + term, 'success', 'fas fa-pen');
+                }
+            }
+        };
+    }
+
+    getVueWatchers() {
+        return {
+            pcInput: function() {
+                if (typeof this.pcRefreshLexemeAnalysis === 'function') {
+                    this.pcRefreshLexemeAnalysis();
+                }
             }
         };
     }

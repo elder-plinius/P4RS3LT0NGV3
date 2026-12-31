@@ -1,26 +1,44 @@
 {
   "name": "p4rs3lt0ngv3",
-  "version": "1.0.0",
+  "version": "4.0.0",
   "description": "Universal Text Encoder/Decoder & Steganography Tool",
   "scripts": {
+    "build:codes-vendor": "node build/build-code-vendor.js",
     "build:copy": "node build/copy-static.js",
     "build:index": "node build/build-index.js",
     "build:tools": "node build/inject-tool-scripts.js",
     "build:templates": "node build/inject-tool-templates.js",
     "build:emoji": "node build/build-emoji-data.js",
-    "build:transforms": "node build/build-transforms.js",
-    "build": "npm run build:tools && npm run build:copy && npm run build:index && npm run build:transforms && npm run build:emoji && npm run build:templates",
+    "build:alphabets": "node build/build-alphabet-transforms.js",
+    "build:transforms": "npm run build:alphabets && node build/build-transforms.js",
+    "build": "npm run build:tools && npm run build:codes-vendor && npm run build:copy && npm run build:index && npm run build:transforms && npm run build:emoji && npm run build:templates",
+    "start": "serve dist -l 8080",
+    "preview": "npm run build && serve dist -l 8080",
     "test": "node tests/test_universal.js",
+    "test:lexeme": "node tests/test_lexeme_analysis.js",
+    "test:lexeme-ui": "node tests/test_lexeme_ui_surface.js",
     "test:universal": "node tests/test_universal.js",
     "test:steg": "node tests/test_steganography_options.js",
-    "test:all": "npm run test:universal && npm run test:steg",
+    "test:all": "npm run test:universal && npm run test:steg && npm run test:lexeme && npm run test:lexeme-ui",
     "precommit": "npm run test:all"
   },
   "repository": {
     "type": "git",
     "url": "."
   },
-  "keywords": ["encoder", "decoder", "steganography", "cipher"],
+  "keywords": [
+    "encoder",
+    "decoder",
+    "steganography",
+    "cipher"
+  ],
   "author": "",
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "@zxing/library": "^0.23.0",
+    "esbuild": "^0.28.1",
+    "jsbarcode": "^3.12.3",
+    "qrcode": "^1.5.4",
+    "serve": "^14.2.6"
+  }
 }

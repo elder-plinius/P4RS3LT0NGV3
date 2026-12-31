@@ -135,7 +135,9 @@ class DecodeTool extends Tool {
         var self = this;
         return {
             getAllTransformsWithReverse: function() {
-                return this.transforms.filter(t => t && typeof t.reverse === 'function');
+                return (typeof transformSelectFilter === 'function')
+                    ? transformSelectFilter(this, true)
+                    : this.transforms.filter(t => t && typeof t.reverse === 'function');
             },
             runUniversalDecode: function() {
                 const input = this.decoderInput;
@@ -154,7 +156,13 @@ class DecodeTool extends Tool {
                     const selectedTransform = this.transforms.find(t => t.name === this.selectedDecoder);
                     if (selectedTransform && selectedTransform.reverse) {
                         try {
-                            const decoded = selectedTransform.reverse(input);
+                            const full = window.transforms && Object.values(window.transforms).find(function(tr) {
+                                return tr.name === selectedTransform.name;
+                            });
+                            const opts = full && typeof window.getMergedTransformOptions === 'function'
+                                ? window.getMergedTransformOptions(full)
+                                : {};
+                            const decoded = selectedTransform.reverse(input, opts);
                             if (decoded && decoded !== input) {
                                 result = {
                                     text: decoded,

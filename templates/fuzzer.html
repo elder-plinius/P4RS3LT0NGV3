@@ -10,6 +10,40 @@
                                 <textarea v-model="fuzzerInput" placeholder="Enter seed text to fuzz..." rows="3"></textarea>
                             </label>
                         </div>
+                        <div v-if="fuzzerGetLexemeAnalysis().totalFindings" class="lexeme-analysis-card">
+                            <div class="lexeme-analysis-header">
+                                <div>
+                                    <div class="lexeme-analysis-kicker">Latin-Root Analysis</div>
+                                    <h4>{{ fuzzerGetLexemeAnalysis().summary }}</h4>
+                                    <p>This seed text contains loaded Latin-root wording. Neutralizing it here affects every generated mutation case.</p>
+                                </div>
+                                <button type="button" class="action-button copy lexeme-neutralize-btn" @click="fuzzerNeutralizeInput">
+                                    <i class="fas fa-seedling"></i> Neutralize flagged terms
+                                </button>
+                            </div>
+                            <div class="lexeme-analysis-list">
+                                <div v-for="finding in fuzzerGetLexemeAnalysis().findings" :key="finding.id" class="lexeme-analysis-item">
+                                    <div class="lexeme-analysis-item-top">
+                                        <div class="lexeme-analysis-term-group">
+                                            <code class="lexeme-term">{{ finding.term }}</code>
+                                            <span class="lexeme-chip">{{ finding.partOfSpeech }}</span>
+                                            <span class="lexeme-chip">{{ finding.family }}</span>
+                                            <span class="lexeme-chip">confidence {{ Math.round(finding.confidence * 100) }}%</span>
+                                        </div>
+                                        <div class="lexeme-analysis-domain">
+                                            <span v-if="finding.semanticDomain"><strong>Domain:</strong> {{ finding.semanticDomain }}</span>
+                                            <span v-else><strong>Domain:</strong> unresolved root</span>
+                                        </div>
+                                    </div>
+                                    <p class="lexeme-analysis-rationale">{{ finding.rationale }}</p>
+                                    <div class="lexeme-analysis-rewrites">
+                                        <button v-for="rewrite in finding.rewrites" :key="finding.id + '-' + rewrite" type="button" class="lexeme-rewrite-btn" @click="fuzzerApplyLexemeRewrite(finding.term, rewrite)">
+                                            {{ rewrite }}
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                         <div class="options-grid">
                             <label>
                                 Cases
@@ -29,16 +63,16 @@
                             <label class="switch neon"><input type="checkbox" v-model="fuzzCasing" /><span>Casing chaos</span></label>
                             <label class="switch neon"><input type="checkbox" v-model="fuzzEncodeShuffle" /><span>Homoglyph confusables</span></label>
                         </div>
-                        <div class="token-bomb-actions mutation-actions">
-                            <button class="transform-button" @click="generateFuzzCases"><i class="fas fa-hammer"></i> Generate Cases</button>
+                        <div class="tool-toolbar">
+                            <button type="button" class="transform-button tool-primary-btn" @click="generateFuzzCases"><i class="fas fa-hammer"></i> Generate Cases</button>
                             <button class="action-button copy" v-if="fuzzerOutputs.length" @click="copyAllFuzz"><i class="fas fa-copy"></i> Copy All</button>
                             <button class="action-button download" v-if="fuzzerOutputs.length" @click="downloadFuzz"><i class="fas fa-download"></i> Download</button>
                         </div>
                         <div class="output-container" v-if="fuzzerOutputs.length">
-                            <div class="token-tiles fuzzer-list" style="display:flex; flex-direction:column; gap:8px;">
-                                <div v-for="(out, i) in fuzzerOutputs" :key="'fz-'+i" class="token-chip" style="display:flex; align-items:center; gap:8px;">
-                                    <span style="opacity:.7; min-width:32px;">#{{ i+1 }}</span>
-                                    <textarea :value="out" readonly style="flex:1; min-height:46px;"></textarea>
+                            <div class="token-tiles fuzzer-list">
+                                <div v-for="(out, i) in fuzzerOutputs" :key="'fz-'+i" class="token-chip fuzzer-case-row">
+                                    <span class="fuzzer-case-index">#{{ i+1 }}</span>
+                                    <textarea class="fuzzer-case-textarea" :value="out" readonly></textarea>
                                     <button class="copy-button" @click="copyToClipboard(out)" title="Copy"><i class="fas fa-copy"></i></button>
                                 </div>
                             </div>
